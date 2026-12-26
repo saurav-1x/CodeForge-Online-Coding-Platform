@@ -6,9 +6,9 @@ const runCode = async (req, res) => {
       source_code,
       language_id,
       stdin
-    } = req.body;
+    } = req.body || {};
 
-    if (!source_code) {
+    if (typeof source_code !== "string" || !source_code.trim()) {
       return res.status(400).json({
         success: false,
         message: "Source code is required"

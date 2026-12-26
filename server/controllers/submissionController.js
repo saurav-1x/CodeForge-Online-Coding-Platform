@@ -6,7 +6,7 @@ const { submitAndWait } = require("../services/judge0Service");
 
 const submitCode = async (req, res) => {
   try {
-    const { source_code, language_id, problem_id } = req.body;
+    const { source_code, language_id, problem_id } = req.body || {};
     const userId = req.user?._id || req.user?.id;
 
     if (!userId) {
@@ -16,7 +16,7 @@ const submitCode = async (req, res) => {
       });
     }
 
-    if (!source_code?.trim()) {
+    if (typeof source_code !== "string" || !source_code.trim()) {
       return res.status(400).json({
         success: false,
         message: "Source code is required.",
