@@ -28,7 +28,7 @@ function response() {
   };
 }
 
-function fixtures(outputs = {}) {
+function fixtures(outputs = {}, executionResults = {}) {
   const calls = { judge: [], queries: 0, submissions: [], users: [] };
   const testCases = [
     { input: 'public input', output: '[0,1]', hidden: false },
@@ -38,7 +38,7 @@ function fixtures(outputs = {}) {
     '../services/judge0Service': {
       async submitAndWait(request) {
         calls.judge.push(JSON.parse(JSON.stringify(request)));
-        return { status: { id: 3, description: 'Accepted' }, stdout: outputs[request.stdin] ?? '[0,1]' };
+        return executionResults[request.stdin] ?? { status: { id: 3, description: 'Accepted' }, stdout: outputs[request.stdin] ?? '[0,1]' };
       }
     },
     '../models/Problem': {
@@ -112,4 +112,63 @@ test('Submit reports wrong output without exposing hidden expected or actual val
   assert.deepEqual(res.body.testResults[0], { passed: false, hidden: false, expected: '[0,1]', actual: 'wrong' });
   assert.deepEqual(res.body.testResults[1], { passed: false, hidden: true });
   assert.deepEqual(calls.users, [{ $addToSet: { attemptedProblems: 'problem-1' } }]);
+});
+
+test('Public problem detail retains visible samples but omits hidden test cases', async () => {
+  const data = {
+    _id: 'dummy-problem', slug: 'two-sum', title: 'Two Sum',
+    examples: [{ input: 'example', output: 'answer' }],
+    starterCode: { python: '# starter' },
+    testCases: [
+      { input: 'visible sample', output: 'visible answer', hidden: false },
+      { input: 'PRIVATE_TEST_INPUT', output: 'PRIVATE_TEST_OUTPUT', hidden: true }
+    ]
+  };
+  const queries = [];
+  const clone = () => JSON.parse(JSON.stringify(data));
+  const controller = loadController('problemController.js', {
+    mongoose: { isValidObjectId: () => false },
+    '../models/Problem': {
+      async findOne(query) {
+        queries.push(JSON.parse(JSON.stringify(query)));
+        return { toObject: clone, toJSON: clone };
+      }
+    }
+  });
+  const res = response();
+  await controller.getProblemById({ params: { id: 'two-sum' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(queries, [{ slug: 'two-sum' }]);
+  assert.deepEqual(res.body.problem.testCases, [data.testCases[0]]);
+  assert.deepEqual(res.body.problem.examples, data.examples);
+  assert.deepEqual(res.body.problem.starterCode, data.starterCode);
+  assert.equal(data.testCases.length, 2);
+});
+
+test('Submit keeps hidden execution diagnostics out of the response and saved error', async () => {
+  const hiddenDiagnostic = 'DUMMY_PRIVATE_DIAGNOSTIC';
+  const { submit, calls } = fixtures({}, {
+    'hidden input': { status: { id: 11, description: 'Runtime Error (NZEC)' }, stderr: hiddenDiagnostic }
+  });
+  const res = response();
+  await submit({ user, body: validBody }, res);
+  const generic = 'Execution failed on a hidden test case.';
+  assert.equal(res.body.status, 'Runtime Error (NZEC)');
+  assert.equal(res.body.passedTests, 1);
+  assert.equal(res.body.message, generic);
+  assert.deepEqual(res.body.testResults[1], { passed: false, hidden: true, error: generic });
+  assert.equal(calls.submissions[0].error, generic);
+  assert.doesNotMatch(JSON.stringify(res.body), /DUMMY_PRIVATE_DIAGNOSTIC/);
+  assert.doesNotMatch(JSON.stringify(calls.submissions), /DUMMY_PRIVATE_DIAGNOSTIC/);
+});
+
+test('Submit still shows diagnostics for visible cases', async () => {
+  const { submit } = fixtures({ 'hidden input': '[2,3]' }, {
+    'public input': { status: { id: 11, description: 'Runtime Error (NZEC)' }, stderr: 'visible error details' }
+  });
+  const res = response();
+  await submit({ user, body: validBody }, res);
+  assert.equal(res.body.message, 'visible error details');
+  assert.equal(res.body.testResults[0].error, 'visible error details');
+  assert.equal(res.body.passedTests, 1);
 });

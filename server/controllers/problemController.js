@@ -38,9 +38,14 @@ const getProblemById = async (req, res) => {
       });
     }
 
+    const publicProblem = problem.toObject();
+    publicProblem.testCases = (publicProblem.testCases || []).filter(
+      (testCase) => !testCase.hidden
+    );
+
     res.json({
       success: true,
-      problem
+      problem: publicProblem
     });
   } catch (error) {
     console.error("GET PROBLEM ERROR:", error);

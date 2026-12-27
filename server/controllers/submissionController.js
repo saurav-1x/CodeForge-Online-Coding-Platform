@@ -92,11 +92,7 @@ const submitCode = async (req, res) => {
         : "Wrong Answer"
       : "Accepted";
     const errorMessage = firstFailure?.executionError
-      ? firstFailure.result.stderr ||
-        firstFailure.result.compile_output ||
-        firstFailure.result.message ||
-        firstFailure.result.status?.description ||
-        "Execution did not complete successfully."
+      ? executionErrorMessage(firstFailure)
       : firstFailure
         ? "Output did not match the expected result."
         : "";
@@ -111,11 +107,7 @@ const submitCode = async (req, res) => {
         : {}),
       ...(outcome.executionError
         ? {
-            error:
-              outcome.result.stderr ||
-              outcome.result.compile_output ||
-              outcome.result.status?.description ||
-              "Execution did not complete successfully.",
+            error: executionErrorMessage(outcome),
           }
         : {}),
     }));
@@ -159,6 +151,20 @@ const submitCode = async (req, res) => {
     });
   }
 };
+
+// Hidden cases may contain diagnostic output derived from their private input.
+function executionErrorMessage(outcome) {
+  if (outcome.testCase.hidden) {
+    return "Execution failed on a hidden test case.";
+  }
+  return (
+    outcome.result.stderr ||
+    outcome.result.compile_output ||
+    outcome.result.message ||
+    outcome.result.status?.description ||
+    "Execution did not complete successfully."
+  );
+}
 
 function normalizeOutput(output) {
   return String(output)
