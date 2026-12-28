@@ -167,10 +167,13 @@ function executionErrorMessage(outcome) {
 }
 
 function normalizeOutput(output) {
+  // Ignore formatting outside quoted values, but preserve their contents.
   return String(output)
     .trim()
-    .replace(/\s*([,\[\]\{\}:])\s*/g, "$1")
-    .replace(/\s+/g, " ");
+    .replace(
+      /"(?:\\[\s\S]|[^"\\])*"|\s*([,\[\]\{\}:])\s*|\s+/g,
+      (token, punctuation) => token.startsWith('"') ? token : punctuation || " "
+    );
 }
 
 function mongooseIsObjectId(value) {

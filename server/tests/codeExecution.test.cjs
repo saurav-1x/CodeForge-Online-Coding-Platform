@@ -28,9 +28,9 @@ function response() {
   };
 }
 
-function fixtures(outputs = {}, executionResults = {}) {
+function fixtures(outputs = {}, executionResults = {}, cases) {
   const calls = { judge: [], queries: 0, submissions: [], users: [] };
-  const testCases = [
+  const testCases = cases ?? [
     { input: 'public input', output: '[0,1]', hidden: false },
     { input: 'hidden input', output: '[2,3]', hidden: true }
   ];
@@ -171,4 +171,32 @@ test('Submit still shows diagnostics for visible cases', async () => {
   assert.equal(res.body.message, 'visible error details');
   assert.equal(res.body.testResults[0].error, 'visible error details');
   assert.equal(res.body.passedTests, 1);
+});
+
+test('Submit does not accept altered whitespace or punctuation inside quoted values', async () => {
+  const cases = [{ input: 'dummy sample', output: '["a  b","x : y"]', hidden: false }];
+  const { submit, calls } = fixtures({ 'dummy sample': '["a b","x:y"]' }, {}, cases);
+  const res = response();
+  await submit({ user, body: validBody }, res);
+  assert.equal(res.body.status, 'Wrong Answer');
+  assert.equal(res.body.passedTests, 0);
+  assert.equal(calls.submissions[0].status, 'Wrong Answer');
+});
+
+test('Submit still ignores structural formatting around quoted values and respects escaped quotes', async () => {
+  const values = ['a  b', 'x : y', 'quote " and \\\\ slash'];
+  const cases = [{ input: 'dummy sample', output: JSON.stringify(values), hidden: false }];
+  const { submit } = fixtures({ 'dummy sample': JSON.stringify(values, null, 2) + '\n' }, {}, cases);
+  const res = response();
+  await submit({ user, body: validBody }, res);
+  assert.equal(res.body.status, 'Accepted');
+  assert.equal(res.body.passedTests, 1);
+});
+
+test('Submit rejects a changed string even after an escaped quote', async () => {
+  const cases = [{ input: 'dummy sample', output: JSON.stringify(['quote " two  spaces']), hidden: false }];
+  const { submit } = fixtures({ 'dummy sample': JSON.stringify(['quote " two spaces']) }, {}, cases);
+  const res = response();
+  await submit({ user, body: validBody }, res);
+  assert.equal(res.body.status, 'Wrong Answer');
 });
