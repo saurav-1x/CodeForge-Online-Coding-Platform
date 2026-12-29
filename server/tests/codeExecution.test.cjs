@@ -200,3 +200,57 @@ test('Submit rejects a changed string even after an escaped quote', async () => 
   await submit({ user, body: validBody }, res);
   assert.equal(res.body.status, 'Wrong Answer');
 });
+
+test('Run rejects non-text stdin without contacting the execution service', async () => {
+  for (const stdin of [0, false, 123, [], {}, ['input']]) {
+    const { run, calls } = fixtures();
+    const res = response();
+    await run({ body: { ...validBody, stdin } }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(calls.judge.length, 0);
+  }
+});
+
+test('Run accepts omitted and empty stdin as well as an exact multiline string', async () => {
+  for (const stdin of [undefined, null, '', '1\n  2\n']) {
+    const { run, calls } = fixtures();
+    const res = response();
+    await run({ body: { ...validBody, stdin } }, res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(calls.judge[0].stdin, stdin ?? '');
+  }
+});
+
+test('Run and Submit reject malformed language IDs before invoking external services', async () => {
+  for (const language_id of [[71], {}, null, true, ' 71 ', '0x47', '71.0']) {
+    const { run, submit, calls } = fixtures();
+    for (const handler of [run, submit]) {
+      const res = response();
+      await handler({ user, body: { ...validBody, language_id } }, res);
+      assert.equal(res.statusCode, 400);
+    }
+    assert.equal(calls.judge.length, 0);
+    assert.equal(calls.queries, 0);
+  }
+});
+
+test('Submit rejects missing or non-string problem identifiers before database lookup', async () => {
+  for (const problem_id of [undefined, null, '', '  ', 42, ['two-sum'], {}]) {
+    const { submit, calls } = fixtures();
+    const res = response();
+    await submit({ user, body: { ...validBody, problem_id } }, res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(calls.queries, 0);
+    assert.equal(calls.judge.length, 0);
+  }
+});
+
+test('Run and Submit still accept supported numeric-string language IDs', async () => {
+  const { run, submit, calls } = fixtures({ 'hidden input': '[2,3]' });
+  for (const handler of [run, submit]) {
+    const res = response();
+    await handler({ user, body: { ...validBody, language_id: '71' } }, res);
+    assert.equal(res.statusCode, 200);
+  }
+  assert.ok(calls.judge.every(request => request.language_id === 71));
+});

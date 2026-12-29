@@ -23,20 +23,27 @@ const submitCode = async (req, res) => {
       });
     }
 
-    const languageId = Number(language_id);
-
     const languages = {
       62: "Java",
       63: "JavaScript",
       71: "Python",
     };
 
-    if (!languages[languageId]) {
+    if (![62, 63, 71, "62", "63", "71"].includes(language_id)) {
       return res.status(400).json({
         success: false,
         message: "Only JavaScript, Python, and Java are supported.",
       });
     }
+
+    if (typeof problem_id !== "string" || !problem_id.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "Problem identifier is required.",
+      });
+    }
+
+    const languageId = Number(language_id);
 
     // Find the actual MongoDB problem document.
     const problem = await Problem.findOne({
@@ -44,7 +51,7 @@ const submitCode = async (req, res) => {
         ...(mongooseIsObjectId(problem_id)
           ? [{ _id: problem_id }]
           : []),
-        { slug: String(problem_id) },
+        { slug: problem_id },
       ],
     });
 

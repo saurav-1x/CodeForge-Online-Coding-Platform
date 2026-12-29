@@ -15,19 +15,25 @@ const runCode = async (req, res) => {
       });
     }
 
-    const languageId = Number(language_id);
-
-    if (![62, 63, 71].includes(languageId)) {
+    if (![62, 63, 71, "62", "63", "71"].includes(language_id)) {
       return res.status(400).json({
         success: false,
         message: "Only JavaScript, Python, and Java are supported"
       });
     }
 
+    if (stdin != null && typeof stdin !== "string") {
+      return res.status(400).json({
+        success: false,
+        message: "Standard input must be a string"
+      });
+    }
+
+    const languageId = Number(language_id);
     const result = await submitAndWait({
       source_code,
       language_id: languageId,
-      stdin: stdin || ""
+      stdin: stdin ?? ""
     });
 
     return res.json({
